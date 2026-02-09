@@ -1,0 +1,295 @@
+﻿@page
+@model OllamaChat.Pages.IndexModel
+@{
+    ViewData["Title"] = "Ollama Chat";
+}
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Ollama Chat</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <style>
+        body {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+            padding: 20px;
+        }
+
+        .card {
+            box-shadow: 0 10px 30px rgba(0,0,0,0.3);
+            border: none;
+            border-radius: 15px;
+        }
+
+        #chatMessages {
+            background-color: #f8f9fa;
+            border: 1px solid #dee2e6;
+            border-radius: 8px;
+        }
+
+        .message-user {
+            background-color: #e7f3ff;
+            border-left: 4px solid #667eea;
+            margin-left: 20px;
+        }
+
+        .message-ai {
+            background-color: #f0f0f0;
+            border-left: 4px solid #764ba2;
+            margin-right: 20px;
+        }
+
+        .message-system {
+            background-color: #fff3cd;
+            border-left: 4px solid #ff9800;
+            margin: 0 20px;
+        }
+
+        .container {
+            max-width: 700px;
+            margin-top: 40px;
+        }
+
+        .btn-primary {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            border: none;
+        }
+
+            .btn-primary:hover {
+                background: linear-gradient(135deg, #5568d3 0%, #6a3d8a 100%);
+            }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <!-- Auth Container -->
+        <div id="authContainer" class="card p-5 mb-4">
+            <h3 class="text-center mb-4">🤖 Ollama Chat</h3>
+            <p class="text-center text-muted mb-4">Login dengan akun Anda untuk memulai chat</p>
+
+            <div class="mb-3">
+                <label class="form-label"><strong>Username</strong></label>
+                <input type="text" id="username" class="form-control" placeholder="Masukkan username">
+            </div>
+            <div class="mb-3">
+                <label class="form-label"><strong>Password</strong></label>
+                <input type="password" id="password" class="form-control" placeholder="Masukkan password">
+            </div>
+
+            <button class="btn btn-primary w-100 mb-2" onclick="login()">Login</button>
+            <button class="btn btn-outline-primary w-100" onclick="toggleRegister()">Buat Akun Baru</button>
+        </div>
+
+        <!-- Chat Container -->
+        <div id="chatContainer" class="card p-4" style="display:none;">
+            <div class="d-flex justify-content-between align-items-center mb-3">
+                <h3>💬 Chat dengan phi3</h3>
+                <button class="btn btn-sm btn-danger" onclick="logout()">Logout</button>
+            </div>
+
+            <div id="chatMessages" style="height: 400px; overflow-y: auto; padding: 15px; margin-bottom: 15px;">
+            </div>
+
+            <div class="input-group mb-3">
+                <input type="text" id="messageInput" class="form-control" placeholder="Ketik pesan Anda..." onkeypress="handleKeyPress(event)">
+                <button class="btn btn-success" id="sendBtn" onclick="sendMessage()">Kirim</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        let token = null;
+
+        function toggleRegister() {
+            const authContainer = document.getElementById('authContainer');
+            const title = authContainer.querySelector('h3');
+            const btn1 = authContainer.querySelector('.btn-primary');
+            const btn2 = authContainer.querySelector('.btn-outline-primary');
+
+            if (btn1.textContent.includes('Login')) {
+                // Ubah ke Register
+                title.textContent = '📝 Buat Akun Baru';
+                btn1.textContent = 'Register';
+                btn1.onclick = function() { register(); };
+                btn2.textContent = 'Kembali ke Login';
+                btn2.onclick = function() { toggleRegister(); };
+            } else {
+                // Ubah ke Login
+                title.textContent = '🤖 Ollama Chat';
+                btn1.textContent = 'Login';
+                btn1.onclick = function() { login(); };
+                btn2.textContent = 'Buat Akun Baru';
+                btn2.onclick = function() { toggleRegister(); };
+            }
+        }
+
+        async function register() {
+            const username = document.getElementById('username').value;
+            const password = document.getElementById('password').value;
+
+            if (!username || !password) {
+                alert('❌ Username dan password harus diisi');
+                return;
+            }
+
+            if (password.length < 6) {
+                alert('❌ Password minimal 6 karakter');
+                return;
+            }
+
+            try {
+                const response = await fetch('/api/auth/register', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ username, password })
+                });
+
+                const data = await response.json();
+                if (response.ok) {
+                    alert('✓ Register berhasil! Silakan login.');
+                    document.getElementById('username').value = '';
+                    document.getElementById('password').value = '';
+                    toggleRegister();
+                } else {
+                    alert('❌ Register gagal: ' + (data.error || JSON.stringify(data.errors)));
+                }
+            } catch (error) {
+                console.error('Error:', error);
+                alert('❌ Terjadi kesalahan jaringan');
+            }
+        }
+
+        async function login() {
+            const username = document.getElementById('username').value;
+            const password = document.getElementById('password').value;
+
+            if (!username || !password) {
+                alert('❌ Username dan password harus diisi');
+                return;
+            }
+
+            try {
+                const response = await fetch('/api/auth/login', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ username, password })
+                });
+
+                const data = await response.json();
+                if (response.ok) {
+                    token = data.token;
+                    document.getElementById('authContainer').style.display = 'none';
+                    document.getElementById('chatContainer').style.display = 'block';
+                    document.getElementById('username').value = '';
+                    document.getElementById('password').value = '';
+                    document.getElementById('messageInput').focus();
+                    addMessageToChat('System', '✓ Selamat datang! Anda sudah login.');
+                } else {
+                    alert('❌ Login gagal: ' + (data.error || 'Username atau password salah'));
+                }
+            } catch (error) {
+                console.error('Error:', error);
+                alert('❌ Terjadi kesalahan jaringan');
+            }
+        }
+
+        async function sendMessage() {
+            const messageInput = document.getElementById('messageInput');
+            const message = messageInput.value.trim();
+
+            if (!message) {
+                alert('❌ Pesan tidak boleh kosong');
+                return;
+            }
+
+            const sendBtn = document.getElementById('sendBtn');
+            sendBtn.disabled = true;
+            messageInput.disabled = true;
+
+            addMessageToChat('You', message);
+
+            try {
+                const response = await fetch('/api/chat/message', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'Authorization': `Bearer ${token}`
+                    },
+                    body: JSON.stringify({ message })
+                });
+
+                if (response.ok) {
+                    const data = await response.json();
+                    addMessageToChat('AI (phi3)', data.response);
+                    messageInput.value = '';
+                } else if (response.status === 429) {
+                    addMessageToChat('System', '❌ Rate limit exceeded. Coba lagi dalam beberapa saat.');
+                } else if (response.status === 408) {
+                    addMessageToChat('System', '❌ Request timeout. Coba dengan pesan yang lebih pendek.');
+                } else if (response.status === 401) {
+                    alert('❌ Session expired. Silakan login kembali.');
+                    logout();
+                } else {
+                    const errorData = await response.json();
+                    addMessageToChat('System', '❌ Error: ' + (errorData.error || 'Unknown error'));
+                }
+            } catch (error) {
+                console.error('Error:', error);
+                addMessageToChat('System', '❌ Terjadi kesalahan jaringan');
+            } finally {
+                sendBtn.disabled = false;
+                messageInput.disabled = false;
+                messageInput.focus();
+            }
+        }
+
+        function handleKeyPress(event) {
+            if (event.key === 'Enter' && !event.shiftKey) {
+                event.preventDefault();
+                sendMessage();
+            }
+        }
+
+        function addMessageToChat(sender, message) {
+            const chatMessages = document.getElementById('chatMessages');
+            const messageDiv = document.createElement('div');
+            messageDiv.className = 'mb-3 p-3 rounded';
+
+            if (sender === 'You') {
+                messageDiv.className += ' message-user';
+            } else if (sender === 'System') {
+                messageDiv.className += ' message-system';
+            } else {
+                messageDiv.className += ' message-ai';
+            }
+
+            messageDiv.innerHTML = `<strong>${sender}:</strong><br><span style="white-space: pre-wrap;">${escapeHtml(message)}</span>`;
+            chatMessages.appendChild(messageDiv);
+            chatMessages.scrollTop = chatMessages.scrollHeight;
+        }
+
+        function escapeHtml(unsafe) {
+            return unsafe
+                .replace(/&/g, "&amp;")
+                .replace(/</g, "&lt;")
+                .replace(/>/g, "&gt;")
+                .replace(/"/g, "&quot;")
+                .replace(/'/g, "&#039;");
+        }
+
+        function logout() {
+            token = null;
+            document.getElementById('authContainer').style.display = 'block';
+            document.getElementById('chatContainer').style.display = 'none';
+            document.getElementById('chatMessages').innerHTML = '';
+            document.getElementById('messageInput').value = '';
+            document.getElementById('username').value = '';
+            document.getElementById('password').value = '';
+            addMessageToChat('System', '✓ Anda sudah logout.');
+        }
+    </script>
+</body>
+</html>

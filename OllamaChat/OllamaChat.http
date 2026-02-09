@@ -1,0 +1,6 @@
+@OllamaChat_HostAddress = http://localhost:5094
+
+GET {{OllamaChat_HostAddress}}/weatherforecast/
+Accept: application/json
+
+###
